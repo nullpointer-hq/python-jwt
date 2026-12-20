@@ -1,8 +1,8 @@
-# python-jwt&nbsp;&nbsp;&nbsp;[![Build Status](https://github.com/davedoesdev/python-jwt/actions/workflows/ci.yml/badge.svg)](https://github.com/davedoesdev/python-jwt/actions/workflows/ci.yml) [![Coverage Status](https://coveralls.io/repos/github/davedoesdev/python-jwt/badge.svg?branch=master)](https://coveralls.io/github/davedoesdev/python-jwt?branch=master) [![PyPI version](https://badge.fury.io/py/python-jwt.svg)](https://badge.fury.io/py/python-jwt)
+# python-jwt&nbsp;&nbsp;&nbsp;[![Build Status](https://github.com/nullpointer-hq/python-jwt/actions/workflows/ci.yml/badge.svg)](https://github.com/nullpointer-hq/python-jwt/actions/workflows/ci.yml) [![Coverage Status](https://coveralls.io/repos/github/davedoesdev/python-jwt/badge.svg?branch=master)](https://coveralls.io/github/davedoesdev/python-jwt?branch=master) [![PyPI version](https://badge.fury.io/py/python-jwt.svg)](https://badge.fury.io/py/python-jwt)
 
 Module for generating and verifying [JSON Web Tokens](http://self-issued.info/docs/draft-ietf-oauth-json-web-token.html).
 
-***All versions of python-jwt are now DEPRECATED. I don't have the time to maintain this module.***
+***Maintenance note:** Originally authored by David Halls (`davedoesdev`). Now in security-fix and compatibility maintenance mode under [`nullpointer-hq`](https://github.com/nullpointer-hq/python-jwt). For new projects, consider using [`PyJWT`](https://github.com/jpadilla/pyjwt) or [`jwcrypto`](https://jwcrypto.readthedocs.io) directly.*
 
 - **Note:** Versions 3.3.4 and later fix a [vulnerability](https://github.com/davedoesdev/python-jwt/security/advisories/GHSA-5p8v-58qm-c7fp) (CVE-2022-39227) in JSON Web Token verification which lets an attacker with a valid token re-use its signature with modified claims. CVE to follow. Please upgrade!
 - **Note:** From version 2.0.1 the namespace has changed from `jwt` to `python_jwt`, in order to avoid conflict with [PyJWT](https://github.com/jpadilla/pyjwt).

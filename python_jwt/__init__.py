@@ -159,7 +159,7 @@ def verify_jwt(jwt,
         # jwcrypto only supports list of allowed algorithms
         raise _JWTError('allowed_algs must be a list')
 
-    header, claims, _ = jwt.split('.')
+    header, claims, signature = jwt.split('.')
 
     parsed_header = json_decode(base64url_decode(header))
 
@@ -176,13 +176,21 @@ def verify_jwt(jwt,
             if not JWSHeaderRegistry[k].supported:
                 raise _JWTError('header not implemented: ' + k)
 
-    if pub_key:
+    if pub_key is not None:
+        if not pub_key:
+            raise _JWTError('empty key cannot verify signature')
         token = JWS()
         token.allowed_algs = allowed_algs
         token.deserialize(jwt, pub_key)
+        if not token.is_valid:
+            raise _JWTError('signature was not verified')
         parsed_claims = json_decode(token.payload)
+    elif alg != 'none':
+        raise _JWTError('no key but alg is not none')
     elif 'none' not in allowed_algs:
         raise _JWTError('no key but none alg not allowed')
+    elif signature:
+        raise _JWTError('alg none but signature is not empty')
     else:
         parsed_claims = json_decode(base64url_decode(claims))
 
