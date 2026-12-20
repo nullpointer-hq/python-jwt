@@ -6,14 +6,16 @@ def read(name):
 
 setup(
     name='python_jwt',
-    version='4.1.0',
+    version='4.1.1',
     description="Module for generating and verifying JSON Web Tokens",
     long_description=read('README.md'),
     long_description_content_type='text/markdown',
     keywords='',
     author='David Halls',
     author_email='dave@davedoesdev.com',
-    url='https://github.com/davedoesdev/python-jwt',
+    maintainer='nullpointer-hq',
+    maintainer_email='hire.nullpointer@proton.me',
+    url='https://github.com/nullpointer-hq/python-jwt',
     license='MIT',
     packages=['python_jwt'],
     install_requires=['jwcrypto>=1.4.2'],
