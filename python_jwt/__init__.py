@@ -2,9 +2,10 @@
 Functions for generating and verifying JSON Web Tokens.
 """
 
+import math
 import warnings
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from calendar import timegm
 from os import urandom
 from jwcrypto.jws import JWS, JWSHeaderRegistry
@@ -58,22 +59,29 @@ def generate_jwt(claims, priv_key=None,
     - **jti** (*str*) -- A unique identifier for the token.
 
     :raises:
-        ValueError: If other_headers contains either the "typ" or "alg" header
+        ValueError: If other_headers contains either the "typ" or "alg" header, or if :obj:`priv_key` is empty (for example an empty ``JWK()``)
     """
+    if priv_key is None:
+        alg = 'none'
+    elif not priv_key:
+        raise ValueError('empty key cannot sign token')
+    else:
+        alg = algorithm
+
     header = {
         'typ': 'JWT',
-        'alg': algorithm if priv_key else 'none'
+        'alg': alg
     }
 
     if other_headers is not None:
         redefined_keys = set(header.keys()) & set(other_headers.keys())
         if redefined_keys:
-            raise ValueError('other_headers re-specified the headers: {}'.format(', '.join(redefined_keys)))
+            raise ValueError('other_headers re-specified the headers: {}'.format(', '.join(sorted(redefined_keys))))
         header.update(other_headers)
 
     claims = dict(claims)
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
 
     if jti_size:
         claims['jti'] = base64url_encode(urandom(jti_size))
@@ -102,10 +110,14 @@ def generate_jwt(claims, priv_key=None,
 
 #pylint: disable=R0912,too-many-locals
 
-_jwt_re = re.compile(r'^[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*$')
+_jwt_re = re.compile(r'\A[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*\Z')
 def _check_jwt_format(jwt):
-    if not _jwt_re.match(jwt):
+    if not isinstance(jwt, str) or not _jwt_re.match(jwt):
         raise _JWTError('invalid JWT format')
+
+def _validate_numeric_claim(val, name):
+    if isinstance(val, bool) or not isinstance(val, (int, float)) or (isinstance(val, float) and not math.isfinite(val)):
+        raise _JWTError(name + ' claim must be a finite number')
 
 def verify_jwt(jwt,
                pub_key=None,
@@ -119,7 +131,7 @@ def verify_jwt(jwt,
     :param jwt: The JSON Web Token to verify.
     :type jwt: str or unicode
 
-    :param pub_key: The public key to be used to verify the token. Note: if you pass ``None`` and **allowed_algs** contains ``none`` then the token's signature will not be verified.
+    :param pub_key: The public key to be used to verify the token. Note: if you pass ``None`` then only tokens whose **alg** header is ``none`` are accepted, and only if **allowed_algs** contains ``none``. Such tokens must have an empty signature, which is not verified. Any other token is rejected when :obj:`pub_key` is ``None``.
     :type pub_key: `jwcrypto.jwk.JWK <https://jwcrypto.readthedocs.io/en/latest/jwk.html>`_
 
     :param allowed_algs: Algorithms expected to be used to sign the token. The ``in`` operator is used to test membership.
@@ -158,14 +170,20 @@ def verify_jwt(jwt,
     if not isinstance(allowed_algs, list):
         # jwcrypto only supports list of allowed algorithms
         raise _JWTError('allowed_algs must be a list')
+    if not all(isinstance(a, str) for a in allowed_algs):
+        raise _JWTError('allowed_algs must contain only strings')
 
     header, claims, signature = jwt.split('.')
 
     parsed_header = json_decode(base64url_decode(header))
+    if not isinstance(parsed_header, dict):
+        raise _JWTError('header must be a JSON object')
 
     alg = parsed_header.get('alg')
     if alg is None:
         raise _JWTError('alg header not present')
+    if not isinstance(alg, str):
+        raise _JWTError('alg header must be a string')
     if alg not in allowed_algs:
         raise _JWTError('algorithm not allowed: ' + alg)
 
@@ -187,14 +205,15 @@ def verify_jwt(jwt,
         parsed_claims = json_decode(token.payload)
     elif alg != 'none':
         raise _JWTError('no key but alg is not none')
-    elif 'none' not in allowed_algs:
-        raise _JWTError('no key but none alg not allowed')
     elif signature:
         raise _JWTError('alg none but signature is not empty')
     else:
         parsed_claims = json_decode(base64url_decode(claims))
 
-    utcnow = datetime.utcnow()
+    if not isinstance(parsed_claims, dict):
+        raise _JWTError('claims must be a JSON object')
+
+    utcnow = datetime.now(timezone.utc)
     now = timegm(utcnow.utctimetuple())
 
     typ = parsed_header.get('typ')
@@ -208,22 +227,28 @@ def verify_jwt(jwt,
     if iat is None:
         if not checks_optional:
             raise _JWTError('iat claim not present')
-    elif iat > timegm((utcnow + iat_skew).utctimetuple()):
-        raise _JWTError('issued in the future')
+    else:
+        _validate_numeric_claim(iat, 'iat')
+        if iat > timegm((utcnow + iat_skew).utctimetuple()):
+            raise _JWTError('issued in the future')
 
     nbf = parsed_claims.get('nbf')
     if nbf is None:
         if not checks_optional:
             raise _JWTError('nbf claim not present')
-    elif nbf > now:
-        raise _JWTError('not yet valid')
+    else:
+        _validate_numeric_claim(nbf, 'nbf')
+        if nbf > now:
+            raise _JWTError('not yet valid')
 
     exp = parsed_claims.get('exp')
     if exp is None:
         if not checks_optional:
             raise _JWTError('exp claim not present')
-    elif exp <= now:
-        raise _JWTError('expired')
+    else:
+        _validate_numeric_claim(exp, 'exp')
+        if exp <= now:
+            raise _JWTError('expired')
 
     return parsed_header, parsed_claims
 
@@ -244,5 +269,9 @@ def process_jwt(jwt):
     _check_jwt_format(jwt)
     header, claims, _ = jwt.split('.')
     parsed_header = json_decode(base64url_decode(header))
+    if not isinstance(parsed_header, dict):
+        raise _JWTError('header must be a JSON object')
     parsed_claims = json_decode(base64url_decode(claims))
+    if not isinstance(parsed_claims, dict):
+        raise _JWTError('claims must be a JSON object')
     return parsed_header, parsed_claims

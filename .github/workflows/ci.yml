@@ -2,6 +2,9 @@ name: ci
 
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -9,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
 
     steps:
       - name: Checkout
@@ -23,11 +26,12 @@ jobs:
       - name: Install dependencies
         run: |
           pip install --upgrade pip
-          pip install "jwcrypto>=1.4.2" pytest
+          pip install "jwcrypto>=1.4.2" pytest pytest-cov
           pip install --no-deps -e .
 
-      - name: Run pytest
-        run: pytest -v tests/
+      - name: Run pytest with branch coverage
+        run: |
+          pytest -v -W error::DeprecationWarning:python_jwt -W "ignore:The python_jwt module is deprecated:DeprecationWarning" --cov=python_jwt --cov-branch --cov-report=term-missing --cov-fail-under=95 tests/
 
   test-min-jwcrypto:
     runs-on: ubuntu-latest
@@ -49,3 +53,43 @@ jobs:
 
       - name: Run pytest
         run: pytest -v tests/
+
+  build-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build sdist and wheel
+        run: |
+          pip install --upgrade pip build twine
+          python -m build
+          twine check dist/*
+
+      - name: Verify sdist contents
+        run: |
+          python -c "
+          import tarfile, glob
+          sdist = glob.glob('dist/*.tar.gz')[0]
+          with tarfile.open(sdist, 'r:gz') as tf:
+              names = tf.getnames()
+          assert any(n.endswith('/SECURITY.md') for n in names), 'missing SECURITY.md'
+          assert any(n.endswith('/tests/test_security_and_core.py') for n in names), 'missing pytest suite'
+          assert not any('/docs/_build' in n for n in names), 'docs/_build leaked into sdist'
+          print('sdist check passed:', len(names), 'entries')
+          "
+
+      - name: Test installed wheel in clean venv
+        run: |
+          python -m venv /tmp/wheel-venv
+          /tmp/wheel-venv/bin/pip install --upgrade pip pytest
+          /tmp/wheel-venv/bin/pip install dist/*.whl
+          cp -r tests /tmp/wheel-tests
+          cd /tmp
+          /tmp/wheel-venv/bin/pytest -q -p no:cacheprovider /tmp/wheel-tests

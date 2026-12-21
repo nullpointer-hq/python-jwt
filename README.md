@@ -1,29 +1,28 @@
-# python-jwt&nbsp;&nbsp;&nbsp;[![Build Status](https://github.com/nullpointer-hq/python-jwt/actions/workflows/ci.yml/badge.svg)](https://github.com/nullpointer-hq/python-jwt/actions/workflows/ci.yml) [![Coverage Status](https://coveralls.io/repos/github/davedoesdev/python-jwt/badge.svg?branch=master)](https://coveralls.io/github/davedoesdev/python-jwt?branch=master) [![PyPI version](https://badge.fury.io/py/python-jwt.svg)](https://badge.fury.io/py/python-jwt)
+# python-jwt&nbsp;&nbsp;&nbsp;[![Build Status](https://github.com/nullpointer-hq/python-jwt/actions/workflows/ci.yml/badge.svg)](https://github.com/nullpointer-hq/python-jwt/actions/workflows/ci.yml) [![PyPI version](https://badge.fury.io/py/python-jwt.svg)](https://badge.fury.io/py/python-jwt)
 
-Module for generating and verifying [JSON Web Tokens](http://self-issued.info/docs/draft-ietf-oauth-json-web-token.html).
+Module for generating and verifying [JSON Web Tokens](https://datatracker.ietf.org/doc/html/rfc7519).
 
-***Maintenance note:** Originally authored by David Halls (`davedoesdev`). Now in security-fix and compatibility maintenance mode under [`nullpointer-hq`](https://github.com/nullpointer-hq/python-jwt). For new projects, consider using [`PyJWT`](https://github.com/jpadilla/pyjwt) or [`jwcrypto`](https://jwcrypto.readthedocs.io) directly.*
+***Deprecated:** this module is in security/compatibility maintenance only, and importing it raises a `DeprecationWarning`. Originally written by David Halls (`davedoesdev`), now maintained by [`nullpointer-hq`](https://github.com/nullpointer-hq/python-jwt). For new projects, use [`PyJWT`](https://github.com/jpadilla/pyjwt) or [`jwcrypto`](https://jwcrypto.readthedocs.io).*
 
-- **Note:** Versions 3.3.4 and later fix a [vulnerability](https://github.com/davedoesdev/python-jwt/security/advisories/GHSA-5p8v-58qm-c7fp) (CVE-2022-39227) in JSON Web Token verification which lets an attacker with a valid token re-use its signature with modified claims. CVE to follow. Please upgrade!
+- **Note:** 4.1.1 fixes a signature bypass in `verify_jwt()` when `pub_key` is falsy. 4.1.2 adds input validation hardening. Neither is on PyPI yet. See [SECURITY.md](SECURITY.md).
+- **Note:** Versions 3.3.4 and later fix a [vulnerability](https://github.com/davedoesdev/python-jwt/security/advisories/GHSA-5p8v-58qm-c7fp) (CVE-2022-39227) in JSON Web Token verification which lets an attacker with a valid token re-use its signature with modified claims. Please upgrade!
 - **Note:** From version 2.0.1 the namespace has changed from `jwt` to `python_jwt`, in order to avoid conflict with [PyJWT](https://github.com/jpadilla/pyjwt).
-- **Note:** Versions 1.0.0 and later fix a [vulnerability](https://www.timmclean.net/2015/02/25/jwt-alg-none.html) in JSON Web Token verification so please upgrade if you're using this functionality. The API has changed so you will need to update your application. [verify_jwt](http://rawgit.davedoesdev.com/davedoesdev/python-jwt/master/docs/_build/html/index.html#python_jwt.verify_jwt) now requires you to specify which signature algorithms are allowed.
+- **Note:** Versions 1.0.0 and later fix a [vulnerability](https://www.timmclean.net/2015/02/25/jwt-alg-none.html) in JSON Web Token verification so please upgrade if you're using this functionality. `verify_jwt` requires you to specify which signature algorithms are allowed.
 - Uses [jwcrypto](https://jwcrypto.readthedocs.io) to do the heavy lifting.
-- Supports [__RS256__, __RS384__, __RS512__](https://tools.ietf.org/html/rfc7518#section-3.3), [__PS256__, __PS384__, __PS512__](https://tools.ietf.org/html/rfc7518#section-3.5), [__HS256__, __HS384__, __HS512__](https://tools.ietf.org/html/rfc7518#section-3.2), [__ES256__, __ES384__, __ES512__](https://tools.ietf.org/html/rfc7518#section-3.4), [__ES256K__](https://tools.ietf.org/html/draft-ietf-cose-webauthn-algorithms-05#section-3.2), [__EdDSA__](https://tools.ietf.org/html/rfc8037#section-3.1) and [__none__](http://tools.ietf.org/html/draft-ietf-jose-json-web-algorithms-14#section-3.6) signature algorithms.
-- Unit tests, including tests for interoperability with [jose](https://github.com/panva/jose).
-- Supports Python 3.6+. **Note:** [generate_jwt](http://rawgit.davedoesdev.com/davedoesdev/python-jwt/master/docs/_build/html/index.html#python_jwt.generate_jwt) returns the token as a Unicode string.
+- Supports [__RS256__, __RS384__, __RS512__](https://tools.ietf.org/html/rfc7518#section-3.3), [__PS256__, __PS384__, __PS512__](https://tools.ietf.org/html/rfc7518#section-3.5), [__HS256__, __HS384__, __HS512__](https://tools.ietf.org/html/rfc7518#section-3.2), [__ES256__, __ES384__, __ES512__](https://tools.ietf.org/html/rfc7518#section-3.4), [__ES256K__](https://tools.ietf.org/html/draft-ietf-cose-webauthn-algorithms-05#section-3.2), [__EdDSA__](https://tools.ietf.org/html/rfc8037#section-3.1) and [__none__](https://tools.ietf.org/html/rfc7518#section-3.6) signature algorithms.
+- Tests use `pytest` and live in `tests/`.
+- CI runs on Python 3.10 to 3.14 and against the minimum supported `jwcrypto` (1.4.2).
 
 Example:
 
 ```python
 import python_jwt as jwt, jwcrypto.jwk as jwk, datetime
 key = jwk.JWK.generate(kty='RSA', size=2048)
-payload = { 'foo': 'bar', 'wup': 90 };
+payload = { 'foo': 'bar', 'wup': 90 }
 token = jwt.generate_jwt(payload, key, 'PS256', datetime.timedelta(minutes=5))
 header, claims = jwt.verify_jwt(token, key, ['PS256'])
 for k in payload: assert claims[k] == payload[k]
 ```
-
-The API is described [here](http://rawgit.davedoesdev.com/davedoesdev/python-jwt/master/docs/_build/html/index.html).
 
 
 ## Installation
@@ -32,16 +31,22 @@ The API is described [here](http://rawgit.davedoesdev.com/davedoesdev/python-jwt
 pip install python_jwt
 ```
 
+This installs the latest release on PyPI, which does not yet include 4.1.1 or 4.1.2. Until it does, install from this repository:
+
+```shell
+pip install git+https://github.com/nullpointer-hq/python-jwt.git
+```
+
 ## Another Example
 
-You can read and write keys from and to [PEM-format](http://www.openssl.org/docs/crypto/pem.html) strings:
+You can read and write keys from and to PEM-format strings:
 
 ```python
 import python_jwt as jwt, jwcrypto.jwk as jwk, datetime
 key = jwk.JWK.generate(kty='RSA', size=2048)
 priv_pem = key.export_to_pem(private_key=True, password=None)
 pub_pem = key.export_to_pem()
-payload = { 'foo': 'bar', 'wup': 90 };
+payload = { 'foo': 'bar', 'wup': 90 }
 priv_key = jwk.JWK.from_pem(priv_pem)
 pub_key = jwk.JWK.from_pem(pub_pem)
 token = jwt.generate_jwt(payload, priv_key, 'RS256', datetime.timedelta(minutes=5))
@@ -51,29 +56,21 @@ for k in payload: assert claims[k] == payload[k]
 
 ## Licence
 
-[MIT](https://raw.github.com/davedoesdev/python-jwt/master/LICENCE)
+[MIT](LICENCE)
 
 ## Tests
 
 ```shell
-make test
+pytest -v tests/
 ```
 
-## Lint
+With branch coverage:
 
 ```shell
-make lint
+pytest -v --cov=python_jwt --cov-branch --cov-report=term-missing tests/
 ```
 
-## Code Coverage
-
-```shell
-make coverage
-```
-
-[coverage.py](http://nedbatchelder.com/code/coverage/) results are available [here](http://rawgit.davedoesdev.com/davedoesdev/python-jwt/master/coverage/html/index.html).
-
-Coveralls page is [here](https://coveralls.io/r/davedoesdev/python-jwt).
+See [coverage.py](https://coverage.readthedocs.io/) for coverage options.
 
 ## Benchmarks
 
@@ -81,7 +78,7 @@ Coveralls page is [here](https://coveralls.io/r/davedoesdev/python-jwt).
 make bench
 ```
 
-Here are some results on a laptop with an Intel Core i5-4300M 2.6Ghz CPU and 8Gb RAM running Ubuntu 17.04.
+Here are historical results on a laptop with an Intel Core i5-4300M 2.6Ghz CPU and 8Gb RAM running Ubuntu 17.04.
 
 Generate Key|user (ns)|sys (ns)|real (ns)
 :--|--:|--:|--:

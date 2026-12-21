@@ -1,9 +1,15 @@
 include LICENCE
 include README.md
+include SECURITY.md
+include pyproject.toml
+include requirements.txt
 recursive-include bench *
 recursive-include docs *
+prune docs/_build
 recursive-include python_jwt *
+recursive-include tests *
 recursive-include test *
 include .coveragerc
 include Makefile
 include pylintrc
+global-exclude __pycache__ *.py[cod]
