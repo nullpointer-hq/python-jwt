@@ -59,12 +59,12 @@ def generate_jwt(claims, priv_key=None,
     - **jti** (*str*) -- A unique identifier for the token.
 
     :raises:
-        ValueError: If other_headers contains either the "typ" or "alg" header
+        ValueError: If other_headers contains either the "typ" or "alg" header, or if :obj:`priv_key` is empty (for example an empty ``JWK()``)
     """
     if priv_key is None:
         alg = 'none'
     elif not priv_key:
-        raise _JWTError('empty key cannot sign token')
+        raise ValueError('empty key cannot sign token')
     else:
         alg = algorithm
 
@@ -131,7 +131,7 @@ def verify_jwt(jwt,
     :param jwt: The JSON Web Token to verify.
     :type jwt: str or unicode
 
-    :param pub_key: The public key to be used to verify the token. Note: if you pass ``None`` and **allowed_algs** contains ``none`` then the token's signature will not be verified.
+    :param pub_key: The public key to be used to verify the token. Note: if you pass ``None`` then only tokens whose **alg** header is ``none`` are accepted, and only if **allowed_algs** contains ``none``. Such tokens must have an empty signature, which is not verified. Any other token is rejected when :obj:`pub_key` is ``None``.
     :type pub_key: `jwcrypto.jwk.JWK <https://jwcrypto.readthedocs.io/en/latest/jwk.html>`_
 
     :param allowed_algs: Algorithms expected to be used to sign the token. The ``in`` operator is used to test membership.

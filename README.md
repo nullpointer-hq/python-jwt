@@ -2,16 +2,16 @@
 
 Module for generating and verifying [JSON Web Tokens](https://datatracker.ietf.org/doc/html/rfc7519).
 
-***Maintenance note:** Originally written by David Halls (`davedoesdev`). Security/compatibility maintenance only by [`nullpointer-hq`](https://github.com/nullpointer-hq/python-jwt). For new projects, use [`PyJWT`](https://github.com/jpadilla/pyjwt) or [`jwcrypto`](https://jwcrypto.readthedocs.io).*
+***Deprecated:** this module is in security/compatibility maintenance only, and importing it raises a `DeprecationWarning`. Originally written by David Halls (`davedoesdev`), now maintained by [`nullpointer-hq`](https://github.com/nullpointer-hq/python-jwt). For new projects, use [`PyJWT`](https://github.com/jpadilla/pyjwt) or [`jwcrypto`](https://jwcrypto.readthedocs.io).*
 
-- **Note:** Versions **4.1.1** and **4.1.2** fix falsy/empty-key handling in `verify_jwt()` and `generate_jwt()`, reject non-finite/`bool`/non-numeric temporal claims (`iat`, `nbf`, `exp`), non-string `alg`, non-object JSON headers/claims, and trailing newlines in compact tokens. See [SECURITY.md](SECURITY.md) for details.
+- **Note:** 4.1.1 fixes a signature bypass in `verify_jwt()` when `pub_key` is falsy. 4.1.2 adds input validation hardening. Neither is on PyPI yet. See [SECURITY.md](SECURITY.md).
 - **Note:** Versions 3.3.4 and later fix a [vulnerability](https://github.com/davedoesdev/python-jwt/security/advisories/GHSA-5p8v-58qm-c7fp) (CVE-2022-39227) in JSON Web Token verification which lets an attacker with a valid token re-use its signature with modified claims. Please upgrade!
 - **Note:** From version 2.0.1 the namespace has changed from `jwt` to `python_jwt`, in order to avoid conflict with [PyJWT](https://github.com/jpadilla/pyjwt).
 - **Note:** Versions 1.0.0 and later fix a [vulnerability](https://www.timmclean.net/2015/02/25/jwt-alg-none.html) in JSON Web Token verification so please upgrade if you're using this functionality. `verify_jwt` requires you to specify which signature algorithms are allowed.
 - Uses [jwcrypto](https://jwcrypto.readthedocs.io) to do the heavy lifting.
 - Supports [__RS256__, __RS384__, __RS512__](https://tools.ietf.org/html/rfc7518#section-3.3), [__PS256__, __PS384__, __PS512__](https://tools.ietf.org/html/rfc7518#section-3.5), [__HS256__, __HS384__, __HS512__](https://tools.ietf.org/html/rfc7518#section-3.2), [__ES256__, __ES384__, __ES512__](https://tools.ietf.org/html/rfc7518#section-3.4), [__ES256K__](https://tools.ietf.org/html/draft-ietf-cose-webauthn-algorithms-05#section-3.2), [__EdDSA__](https://tools.ietf.org/html/rfc8037#section-3.1) and [__none__](https://tools.ietf.org/html/rfc7518#section-3.6) signature algorithms.
-- Unit tests via `pytest` (`tests/test_security_and_core.py`) covering all 14 algorithms and security regressions.
-- CI tests Python `3.10`-`3.14` and `jwcrypto==1.4.2` compatibility (`python_requires='>=3.6'`).
+- Tests use `pytest` and live in `tests/`.
+- CI runs on Python 3.10 to 3.14 and against the minimum supported `jwcrypto` (1.4.2).
 
 Example:
 
@@ -29,6 +29,12 @@ for k in payload: assert claims[k] == payload[k]
 
 ```shell
 pip install python_jwt
+```
+
+This installs the latest release on PyPI, which does not yet include 4.1.1 or 4.1.2. Until it does, install from this repository:
+
+```shell
+pip install git+https://github.com/nullpointer-hq/python-jwt.git
 ```
 
 ## Another Example

@@ -5,7 +5,8 @@ from calendar import timegm
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from jwcrypto.common import base64url_decode, base64url_encode
+from jwcrypto.common import JWKeyNotFound, base64url_decode, base64url_encode
+from jwcrypto.jws import InvalidJWSSignature
 from jwcrypto.jwk import JWK, JWKSet
 
 import python_jwt as jwt
@@ -88,31 +89,31 @@ def _raw_token(raw_header_json, raw_claims_json, sig=""):
 
 # No-key / falsy-key signature bypass regressions (4.1.1 & 4.1.2)
 
-def test_no_key_rejects_rs256_even_when_none_allowed():
+def test_no_key_rs256_with_none_allowed():
     forged = _forge_token("RS256", {"sub": "admin", "role": "superuser"})
     with pytest.raises(jwt._JWTError, match="no key but alg is not none"):
         jwt.verify_jwt(forged, pub_key=None, allowed_algs=["RS256", "none"])
 
 
-def test_no_key_rejects_hs256_even_when_none_allowed():
+def test_no_key_hs256_with_none_allowed():
     forged = _forge_token("HS256", {"sub": "admin"})
     with pytest.raises(jwt._JWTError, match="no key but alg is not none"):
         jwt.verify_jwt(forged, pub_key=None, allowed_algs=["HS256", "none"])
 
 
-def test_no_key_rejects_rs256_when_none_not_allowed():
+def test_no_key_rs256():
     forged = _forge_token("RS256", {"sub": "admin"})
     with pytest.raises(jwt._JWTError, match="no key but alg is not none"):
         jwt.verify_jwt(forged, pub_key=None, allowed_algs=["RS256"])
 
 
-def test_empty_jwk_rejected_even_when_none_allowed():
+def test_empty_jwk_verify():
     forged = _forge_token("RS256", {"sub": "admin"})
     with pytest.raises(jwt._JWTError, match="empty key cannot verify signature"):
         jwt.verify_jwt(forged, pub_key=JWK(), allowed_algs=["RS256", "none"])
 
 
-def test_jwkset_populated_and_empty(rsa_key):
+def test_jwkset(rsa_key):
     tok = jwt.generate_jwt({"sub": "alice"}, rsa_key, "RS256", timedelta(minutes=5))
     full_ks = JWKSet()
     full_ks.add(rsa_key)
@@ -120,47 +121,47 @@ def test_jwkset_populated_and_empty(rsa_key):
     assert header["alg"] == "RS256" and claims["sub"] == "alice"
 
     empty_ks = JWKSet()
-    with pytest.raises(Exception):
+    with pytest.raises(JWKeyNotFound):
         jwt.verify_jwt(tok, empty_ks, ["RS256", "none"])
 
 
-def test_generate_jwt_rejects_empty_jwk():
-    with pytest.raises(jwt._JWTError, match="empty key cannot sign token"):
+def test_empty_jwk_sign():
+    with pytest.raises(ValueError, match="empty key cannot sign token"):
         jwt.generate_jwt({"sub": "alice"}, priv_key=JWK(), algorithm="RS256")
 
 
-def test_alg_none_with_non_empty_signature_rejected():
+def test_alg_none_with_signature():
     forged = _forge_token("none", {"sub": "anon"}, sig="junk")
     with pytest.raises(jwt._JWTError, match="alg none but signature is not empty"):
         jwt.verify_jwt(forged, pub_key=None, allowed_algs=["none"])
 
 
-def test_alg_none_with_real_pub_key_rejected(rsa_key):
+def test_alg_none_with_rsa_key(rsa_key):
     tok = jwt.generate_jwt({"sub": "anon"}, None, "none", timedelta(minutes=5))
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidJWSSignature):
         jwt.verify_jwt(tok, pub_key=rsa_key, allowed_algs=["RS256", "none"])
 
 
-def test_alg_none_with_oct_key_rejected(hs_key):
+def test_alg_none_with_oct_key(hs_key):
     tok = jwt.generate_jwt({"sub": "anon"}, None, "none", timedelta(minutes=5))
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidJWSSignature):
         jwt.verify_jwt(tok, pub_key=hs_key, allowed_algs=["none"])
 
 
-def test_alg_none_rejected_when_not_allowed():
+def test_alg_none_not_allowed():
     tok = jwt.generate_jwt({"sub": "anon"}, None, "none", timedelta(minutes=5))
     with pytest.raises(jwt._JWTError, match="algorithm not allowed"):
         jwt.verify_jwt(tok, pub_key=None, allowed_algs=["RS256"])
 
 
-def test_alg_none_accepted_when_no_key_and_explicitly_allowed():
+def test_alg_none_allowed_without_key():
     tok = jwt.generate_jwt({"sub": "anon"}, None, "none", timedelta(minutes=5))
     header, claims = jwt.verify_jwt(tok, pub_key=None, allowed_algs=["none"])
     assert header["alg"] == "none"
     assert claims["sub"] == "anon"
 
 
-def test_google_oauth_shape_no_key_rs256_rejected_and_missing_nbf(rsa_key):
+def test_google_oauth_token(rsa_key):
     now = _now_ts()
     oauth_claims = {
         "iss": "https://accounts.google.com",
@@ -190,7 +191,7 @@ def test_google_oauth_shape_no_key_rs256_rejected_and_missing_nbf(rsa_key):
 
 @pytest.mark.parametrize("claim", ["iat", "nbf", "exp"])
 @pytest.mark.parametrize("bad_literal", ["NaN", "Infinity", "-Infinity", "true", "false", '"12345"', "[]", "{}"])
-def test_invalid_temporal_claims_rejected(claim, bad_literal):
+def test_invalid_time_claims(claim, bad_literal):
     now = _now_ts()
     fields = {"iat": str(now), "nbf": str(now), "exp": str(now + 300)}
     fields[claim] = bad_literal
@@ -200,7 +201,7 @@ def test_invalid_temporal_claims_rejected(claim, bad_literal):
         jwt.verify_jwt(tok, None, ["none"])
 
 
-def test_finite_float_exp_still_accepted():
+def test_float_exp():
     now = _now_ts()
     raw_claims = f'{{"iat":{now},"nbf":{now},"exp":1e20,"sub":"alice"}}'
     tok = _raw_token('{"typ":"JWT","alg":"none"}', raw_claims)
@@ -208,7 +209,7 @@ def test_finite_float_exp_still_accepted():
     assert claims["exp"] == 1e20
 
 
-def test_huge_int_iat_no_overflow():
+def test_huge_iat():
     now = _now_ts()
     raw_claims = f'{{"iat":{10**400},"nbf":{now},"exp":{now + 60},"sub":"alice"}}'
     tok = _raw_token('{"typ":"JWT","alg":"none"}', raw_claims)
@@ -217,14 +218,14 @@ def test_huge_int_iat_no_overflow():
 
 
 @pytest.mark.parametrize("bad_alg", [123, ["RS256"], {"a": 1}, True])
-def test_non_string_alg_rejected(bad_alg):
+def test_non_string_alg(bad_alg):
     tok = _raw_token(json.dumps({"typ": "JWT", "alg": bad_alg}), '{"sub":"a"}')
     with pytest.raises(jwt._JWTError, match="alg header must be a string"):
         jwt.verify_jwt(tok, None, ["none"])
 
 
 @pytest.mark.parametrize("non_dict", ["[]", '"hello"', "123", "null", "true"])
-def test_non_dict_header_or_claims_rejected(non_dict):
+def test_non_object_header_or_claims(non_dict):
     bad_hdr_tok = _raw_token(non_dict, '{"sub":"a"}')
     with pytest.raises(jwt._JWTError, match="header must be a JSON object"):
         jwt.verify_jwt(bad_hdr_tok, None, ["none"])
@@ -250,7 +251,7 @@ def test_non_dict_header_or_claims_rejected(non_dict):
     None,
     123,
 ])
-def test_malformed_jwt_format_rejected(bad_jwt):
+def test_malformed_token(bad_jwt):
     with pytest.raises(jwt._JWTError, match="invalid JWT format"):
         jwt.verify_jwt(bad_jwt, None, ["none"])
     with pytest.raises(jwt._JWTError, match="invalid JWT format"):
@@ -258,20 +259,20 @@ def test_malformed_jwt_format_rejected(bad_jwt):
 
 
 @pytest.mark.parametrize("bad_algs", [("none",), {"none"}, "none", {"none": True}])
-def test_non_list_allowed_algs_rejected(bad_algs):
+def test_allowed_algs_not_list(bad_algs):
     tok = jwt.generate_jwt({"sub": "a"}, None, "none", timedelta(minutes=5))
     with pytest.raises(jwt._JWTError, match="allowed_algs must be a list"):
         jwt.verify_jwt(tok, None, bad_algs)
 
 
 @pytest.mark.parametrize("bad_algs", [[123], [None], ["none", 1]])
-def test_non_string_entries_in_allowed_algs_rejected(bad_algs):
+def test_allowed_algs_non_strings(bad_algs):
     tok = jwt.generate_jwt({"sub": "a"}, None, "none", timedelta(minutes=5))
     with pytest.raises(jwt._JWTError, match="allowed_algs must contain only strings"):
         jwt.verify_jwt(tok, None, bad_algs)
 
 
-def test_default_and_empty_allowed_algs_reject_all(rsa_key):
+def test_empty_allowed_algs(rsa_key):
     tok_none = jwt.generate_jwt({"sub": "a"}, None, "none", timedelta(minutes=5))
     tok_rsa = jwt.generate_jwt({"sub": "a"}, rsa_key, "RS256", timedelta(minutes=5))
     for algs in (None, []):
@@ -283,7 +284,7 @@ def test_default_and_empty_allowed_algs_reject_all(rsa_key):
 
 # CVE-2022-39227 polyglot & PEM-as-HMAC key confusion
 
-def test_cve_2022_39227_polyglot_rejected(rsa_key):
+def test_cve_2022_39227_polyglot(rsa_key):
     tok = jwt.generate_jwt({"sub": "alice"}, rsa_key, "PS256", timedelta(minutes=60))
     header, payload, signature = tok.split(".")
     parsed_payload = json.loads(base64url_decode(payload))
@@ -301,7 +302,7 @@ def test_cve_2022_39227_polyglot_rejected(rsa_key):
         jwt.process_jwt(polyglot)
 
 
-def test_pem_as_hmac_key_confusion_rejected(rsa_key):
+def test_pem_as_hmac_key(rsa_key):
     pub_pem = rsa_key.export_to_pem()
     rsa_pub_key = JWK.from_pem(pub_pem)
     hmac_with_pub_pem = JWK(kty="oct", k=base64url_encode(pub_pem))
@@ -311,7 +312,7 @@ def test_pem_as_hmac_key_confusion_rejected(rsa_key):
         jwt.verify_jwt(forged, rsa_pub_key, None)
     with pytest.raises(jwt._JWTError, match="algorithm not allowed: HS256"):
         jwt.verify_jwt(forged, rsa_pub_key, ["RS256"])
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidJWSSignature):
         jwt.verify_jwt(forged, rsa_pub_key, ["HS256"])
 
     # Works only when the symmetric key and HS256 are both explicitly provided
@@ -360,7 +361,7 @@ def test_multi_alg_allowlist(rsa_key):
     "fixture_name,alg",
     [("rsa_key", "RS256"), ("ec_key", "ES256"), ("ec384_key", "ES384"), ("ed_key", "EdDSA")],
 )
-def test_asymmetric_private_pem_sign_public_pem_verify(request, fixture_name, alg):
+def test_pem_round_trip(request, fixture_name, alg):
     key = request.getfixturevalue(fixture_name)
     priv_key = JWK.from_pem(key.export_to_pem(private_key=True, password=None))
     pub_key = JWK.from_pem(key.export_to_pem(private_key=False))
@@ -379,36 +380,36 @@ def test_token_variance(rsa_key):
 
 # Claim, header, and parameter edge cases
 
-def test_tampered_payload_rejected(rsa_key):
+def test_tampered_payload(rsa_key):
     tok = jwt.generate_jwt({"sub": "alice"}, rsa_key, "PS256", timedelta(minutes=5))
     h, p, s = tok.split(".")
     data = json.loads(base64url_decode(p))
     data["sub"] = "mallory"
     bad = f"{h}.{base64url_encode(json.dumps(data))}.{s}"
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidJWSSignature):
         jwt.verify_jwt(bad, rsa_key, ["PS256"])
 
 
-def test_wrong_key_rejected(rsa_key):
+def test_wrong_key(rsa_key):
     other = JWK.generate(kty="RSA", size=2048)
     tok = jwt.generate_jwt({"sub": "alice"}, rsa_key, "RS256", timedelta(minutes=5))
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidJWSSignature):
         jwt.verify_jwt(tok, other, ["RS256"])
 
 
-def test_disallowed_algorithm_rejected(rsa_key):
+def test_disallowed_algorithm(rsa_key):
     tok = jwt.generate_jwt({"sub": "alice"}, rsa_key, "PS256", timedelta(minutes=5))
     with pytest.raises(jwt._JWTError, match="algorithm not allowed"):
         jwt.verify_jwt(tok, rsa_key, ["RS256"])
 
 
-def test_expired_token_rejected(rsa_key):
+def test_expired_token(rsa_key):
     tok = jwt.generate_jwt({"sub": "alice"}, rsa_key, "PS256", timedelta(seconds=-10))
     with pytest.raises(jwt._JWTError, match="expired"):
         jwt.verify_jwt(tok, rsa_key, ["PS256"])
 
 
-def test_expires_parameter_naive_and_aware(rsa_key):
+def test_expires_naive_and_aware(rsa_key):
     naive_future = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=5)
     aware_future = _utcnow() + timedelta(minutes=5)
     for exp_dt in (naive_future, aware_future):
@@ -417,7 +418,7 @@ def test_expires_parameter_naive_and_aware(rsa_key):
         assert claims["exp"] == timegm(exp_dt.utctimetuple())
 
 
-def test_not_before_past_and_future(rsa_key):
+def test_not_before(rsa_key):
     past = _utcnow() - timedelta(minutes=1)
     tok_ok = jwt.generate_jwt({"sub": "a"}, rsa_key, "PS256", lifetime=timedelta(minutes=5), not_before=past)
     _, claims = jwt.verify_jwt(tok_ok, rsa_key, ["PS256"])
@@ -429,7 +430,7 @@ def test_not_before_past_and_future(rsa_key):
         jwt.verify_jwt(tok_bad, rsa_key, ["PS256"])
 
 
-def test_iat_skew_positive_and_negative(rsa_key):
+def test_iat_skew(rsa_key):
     now = _now_ts()
     future_tok = _forge_token("none", {"sub": "alice", "iat": now + 60, "nbf": now, "exp": now + 300}, sig="")
     with pytest.raises(jwt._JWTError, match="issued in the future"):
@@ -442,7 +443,7 @@ def test_iat_skew_positive_and_negative(rsa_key):
         jwt.verify_jwt(fresh_signed, rsa_key, ["RS256"], iat_skew=timedelta(seconds=-10))
 
 
-def test_missing_and_invalid_headers_and_claims_individually():
+def test_missing_or_invalid_headers_and_claims():
     now = _now_ts()
 
     # Missing alg fails even when checks_optional=True
@@ -493,7 +494,7 @@ def test_jti_size_options(rsa_key):
         assert "jti" not in c_no
 
 
-def test_keyless_forces_none_and_default_alg_is_ps512(rsa_key):
+def test_keyless_and_default_alg(rsa_key):
     t_none = jwt.generate_jwt({"sub": "a"}, priv_key=None, algorithm="RS256", lifetime=timedelta(minutes=5))
     assert t_none.endswith(".")
     h, _ = jwt.process_jwt(t_none)
@@ -504,7 +505,7 @@ def test_keyless_forces_none_and_default_alg_is_ps512(rsa_key):
     assert h_def["alg"] == "PS512"
 
 
-def test_unicode_mixed_claims_and_non_mutation(rsa_key):
+def test_unicode_claims_not_mutated(rsa_key):
     orig = {"hell\u25c9": "th\u0113re", "pi": 3.14, "flag": True, "https://example.com/k": "v"}
     snapshot = dict(orig)
     tok = jwt.generate_jwt(orig, rsa_key, "RS256", timedelta(minutes=5))
@@ -514,7 +515,7 @@ def test_unicode_mixed_claims_and_non_mutation(rsa_key):
         assert claims[k] == v
 
 
-def test_other_headers_and_redefinition_guard(rsa_key):
+def test_other_headers(rsa_key):
     tok = jwt.generate_jwt(
         {"sub": "alice"},
         rsa_key,
@@ -545,7 +546,7 @@ def test_other_headers_and_redefinition_guard(rsa_key):
         ("foo", "bar", "unknown header: foo"),
     ],
 )
-def test_not_implemented_and_unknown_headers_toggle(rsa_key, hdr_name, hdr_val, msg):
+def test_unknown_and_unimplemented_headers(rsa_key, hdr_name, hdr_val, msg):
     tok = jwt.generate_jwt(
         {"sub": "alice"},
         rsa_key,
