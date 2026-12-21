@@ -1,8 +1,14 @@
 *.pyc
+__pycache__/
+*.py[cod]
 /node_modules
 /package.json
 /dist
 /.coverage
+/htmlcov
+/.pytest_cache
+/.venv
 /build
+*.egg-info
 /python_jwt.egg-info
 /package-lock.json
