@@ -1,6 +1,6 @@
 jwcrypto>=1.4.2
 
-gevent>=1.2.2
+gevent>=26.9.0
 pyVows>=3.0.0
 pylint>=1.4.4
 coverage>=4.0.3
