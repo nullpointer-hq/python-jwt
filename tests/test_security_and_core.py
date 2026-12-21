@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from jwcrypto.common import base64url_decode, base64url_encode
-from jwcrypto.jwk import JWK
+from jwcrypto.jwk import JWK, JWKSet
 
 import python_jwt as jwt
 
@@ -86,9 +86,7 @@ def _raw_token(raw_header_json, raw_claims_json, sig=""):
     return f"{base64url_encode(raw_header_json)}.{base64url_encode(raw_claims_json)}.{sig}"
 
 
-# ---------------------------------------------------------------------------
-# 1. No-key / falsy-key signature bypass regressions (4.1.1 & 4.1.2)
-# ---------------------------------------------------------------------------
+# No-key / falsy-key signature bypass regressions (4.1.1 & 4.1.2)
 
 def test_no_key_rejects_rs256_even_when_none_allowed():
     forged = _forge_token("RS256", {"sub": "admin", "role": "superuser"})
@@ -112,6 +110,18 @@ def test_empty_jwk_rejected_even_when_none_allowed():
     forged = _forge_token("RS256", {"sub": "admin"})
     with pytest.raises(jwt._JWTError, match="empty key cannot verify signature"):
         jwt.verify_jwt(forged, pub_key=JWK(), allowed_algs=["RS256", "none"])
+
+
+def test_jwkset_populated_and_empty(rsa_key):
+    tok = jwt.generate_jwt({"sub": "alice"}, rsa_key, "RS256", timedelta(minutes=5))
+    full_ks = JWKSet()
+    full_ks.add(rsa_key)
+    header, claims = jwt.verify_jwt(tok, full_ks, ["RS256"])
+    assert header["alg"] == "RS256" and claims["sub"] == "alice"
+
+    empty_ks = JWKSet()
+    with pytest.raises(Exception):
+        jwt.verify_jwt(tok, empty_ks, ["RS256", "none"])
 
 
 def test_generate_jwt_rejects_empty_jwk():
@@ -176,9 +186,7 @@ def test_google_oauth_shape_no_key_rs256_rejected_and_missing_nbf(rsa_key):
     assert verified["iss"] == "https://accounts.google.com"
 
 
-# ---------------------------------------------------------------------------
-# 2. Input / claim / header hardening (4.1.2)
-# ---------------------------------------------------------------------------
+# Input / claim / header hardening (4.1.2)
 
 @pytest.mark.parametrize("claim", ["iat", "nbf", "exp"])
 @pytest.mark.parametrize("bad_literal", ["NaN", "Infinity", "-Infinity", "true", "false", '"12345"', "[]", "{}"])
@@ -198,6 +206,14 @@ def test_finite_float_exp_still_accepted():
     tok = _raw_token('{"typ":"JWT","alg":"none"}', raw_claims)
     _, claims = jwt.verify_jwt(tok, None, ["none"])
     assert claims["exp"] == 1e20
+
+
+def test_huge_int_iat_no_overflow():
+    now = _now_ts()
+    raw_claims = f'{{"iat":{10**400},"nbf":{now},"exp":{now + 60},"sub":"alice"}}'
+    tok = _raw_token('{"typ":"JWT","alg":"none"}', raw_claims)
+    with pytest.raises(jwt._JWTError, match="issued in the future"):
+        jwt.verify_jwt(tok, None, ["none"])
 
 
 @pytest.mark.parametrize("bad_alg", [123, ["RS256"], {"a": 1}, True])
@@ -265,9 +281,7 @@ def test_default_and_empty_allowed_algs_reject_all(rsa_key):
             jwt.verify_jwt(tok_rsa, rsa_key, algs)
 
 
-# ---------------------------------------------------------------------------
-# 3. CVE-2022-39227 polyglot & PEM-as-HMAC key confusion
-# ---------------------------------------------------------------------------
+# CVE-2022-39227 polyglot & PEM-as-HMAC key confusion
 
 def test_cve_2022_39227_polyglot_rejected(rsa_key):
     tok = jwt.generate_jwt({"sub": "alice"}, rsa_key, "PS256", timedelta(minutes=60))
@@ -305,9 +319,7 @@ def test_pem_as_hmac_key_confusion_rejected(rsa_key):
     assert header["alg"] == "HS256" and claims["sub"] == "admin"
 
 
-# ---------------------------------------------------------------------------
-# 4. Full 14-algorithm matrix, PEM split, and token variance
-# ---------------------------------------------------------------------------
+# Algorithm matrix, PEM split, and token variance
 
 ALL_ALGS = [
     ("HS256", "hs_key"),
@@ -365,9 +377,7 @@ def test_token_variance(rsa_key):
     assert len(tokens) == 10
 
 
-# ---------------------------------------------------------------------------
-# 5. Claim, header, and parameter edge cases
-# ---------------------------------------------------------------------------
+# Claim, header, and parameter edge cases
 
 def test_tampered_payload_rejected(rsa_key):
     tok = jwt.generate_jwt({"sub": "alice"}, rsa_key, "PS256", timedelta(minutes=5))

@@ -2,7 +2,7 @@
 
 Module for generating and verifying [JSON Web Tokens](https://datatracker.ietf.org/doc/html/rfc7519).
 
-***Maintenance note:** Originally authored by David Halls (`davedoesdev`). Now in security-fix and compatibility maintenance mode under [`nullpointer-hq`](https://github.com/nullpointer-hq/python-jwt). For new projects, consider using [`PyJWT`](https://github.com/jpadilla/pyjwt) or [`jwcrypto`](https://jwcrypto.readthedocs.io) directly.*
+***Maintenance note:** Originally written by David Halls (`davedoesdev`). Security/compatibility maintenance only by [`nullpointer-hq`](https://github.com/nullpointer-hq/python-jwt). For new projects, use [`PyJWT`](https://github.com/jpadilla/pyjwt) or [`jwcrypto`](https://jwcrypto.readthedocs.io).*
 
 - **Note:** Versions **4.1.1** and **4.1.2** fix falsy/empty-key handling in `verify_jwt()` and `generate_jwt()`, reject non-finite/`bool`/non-numeric temporal claims (`iat`, `nbf`, `exp`), non-string `alg`, non-object JSON headers/claims, and trailing newlines in compact tokens. See [SECURITY.md](SECURITY.md) for details.
 - **Note:** Versions 3.3.4 and later fix a [vulnerability](https://github.com/davedoesdev/python-jwt/security/advisories/GHSA-5p8v-58qm-c7fp) (CVE-2022-39227) in JSON Web Token verification which lets an attacker with a valid token re-use its signature with modified claims. Please upgrade!
@@ -11,7 +11,7 @@ Module for generating and verifying [JSON Web Tokens](https://datatracker.ietf.o
 - Uses [jwcrypto](https://jwcrypto.readthedocs.io) to do the heavy lifting.
 - Supports [__RS256__, __RS384__, __RS512__](https://tools.ietf.org/html/rfc7518#section-3.3), [__PS256__, __PS384__, __PS512__](https://tools.ietf.org/html/rfc7518#section-3.5), [__HS256__, __HS384__, __HS512__](https://tools.ietf.org/html/rfc7518#section-3.2), [__ES256__, __ES384__, __ES512__](https://tools.ietf.org/html/rfc7518#section-3.4), [__ES256K__](https://tools.ietf.org/html/draft-ietf-cose-webauthn-algorithms-05#section-3.2), [__EdDSA__](https://tools.ietf.org/html/rfc8037#section-3.1) and [__none__](https://tools.ietf.org/html/rfc7518#section-3.6) signature algorithms.
 - Unit tests via `pytest` (`tests/test_security_and_core.py`) covering all 14 algorithms and security regressions.
-- CI tests Python `3.10`–`3.14` and `jwcrypto==1.4.2` compatibility (`python_requires='>=3.6'`).
+- CI tests Python `3.10`-`3.14` and `jwcrypto==1.4.2` compatibility (`python_requires='>=3.6'`).
 
 Example:
 
