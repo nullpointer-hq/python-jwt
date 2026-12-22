@@ -4,7 +4,7 @@ Module for generating and verifying [JSON Web Tokens](https://datatracker.ietf.o
 
 ***Deprecated:** this module is in security/compatibility maintenance only, and importing it raises a `DeprecationWarning`. Originally written by David Halls (`davedoesdev`), now maintained by [`nullpointer-hq`](https://github.com/nullpointer-hq/python-jwt). For new projects, use [`PyJWT`](https://github.com/jpadilla/pyjwt) or [`jwcrypto`](https://jwcrypto.readthedocs.io).*
 
-- **Note:** 4.1.1 fixes a signature bypass in `verify_jwt()` when `pub_key` is falsy. 4.1.2 adds input validation hardening. Neither is on PyPI yet. See [SECURITY.md](SECURITY.md).
+- **Note:** Versions 4.1.1 and later fix a signature bypass in `verify_jwt()` when `pub_key` is falsy, and 4.1.2+ add input validation hardening. See [SECURITY.md](https://github.com/nullpointer-hq/python-jwt/blob/master/SECURITY.md).
 - **Note:** Versions 3.3.4 and later fix a [vulnerability](https://github.com/davedoesdev/python-jwt/security/advisories/GHSA-5p8v-58qm-c7fp) (CVE-2022-39227) in JSON Web Token verification which lets an attacker with a valid token re-use its signature with modified claims. Please upgrade!
 - **Note:** From version 2.0.1 the namespace has changed from `jwt` to `python_jwt`, in order to avoid conflict with [PyJWT](https://github.com/jpadilla/pyjwt).
 - **Note:** Versions 1.0.0 and later fix a [vulnerability](https://www.timmclean.net/2015/02/25/jwt-alg-none.html) in JSON Web Token verification so please upgrade if you're using this functionality. `verify_jwt` requires you to specify which signature algorithms are allowed.
@@ -29,12 +29,6 @@ for k in payload: assert claims[k] == payload[k]
 
 ```shell
 pip install python_jwt
-```
-
-This installs the latest release on PyPI, which does not yet include 4.1.1 or 4.1.2. Until it does, install from this repository:
-
-```shell
-pip install git+https://github.com/nullpointer-hq/python-jwt.git
 ```
 
 ## Another Example
