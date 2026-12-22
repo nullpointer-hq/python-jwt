@@ -4,10 +4,8 @@
 
 | Version | Supported |
 | ------- | --------- |
-| 4.1.x (latest) | Security and compatibility fixes only |
+| 4.x (latest) | Yes (actively maintained) |
 | < 4.1 | No |
-
-`python_jwt` is deprecated. For new projects, use `PyJWT` or `jwcrypto` directly.
 
 ## Fixed Vulnerabilities
 

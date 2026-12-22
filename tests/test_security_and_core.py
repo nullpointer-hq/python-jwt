@@ -1,6 +1,8 @@
 """Security and core regression tests for python_jwt (pytest)."""
 
+import importlib
 import json
+import warnings
 from calendar import timegm
 from datetime import datetime, timedelta, timezone
 
@@ -566,3 +568,10 @@ def test_process_jwt(rsa_key):
     header, claims = jwt.process_jwt(tok)
     assert header["alg"] == "PS256"
     assert claims["sub"] == "proc"
+
+
+def test_no_deprecation_warning_on_import():
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", DeprecationWarning)
+        importlib.reload(jwt)
+    assert [w for w in caught if issubclass(w.category, DeprecationWarning)] == []

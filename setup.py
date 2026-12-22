@@ -9,7 +9,7 @@ def read(name):
 
 setup(
     name='python_jwt',
-    version='4.1.3',
+    version='4.2.0',
     description="Module for generating and verifying JSON Web Tokens",
     long_description=read('README.md'),
     long_description_content_type='text/markdown',

@@ -31,7 +31,7 @@ jobs:
 
       - name: Run pytest with branch coverage
         run: |
-          pytest -v -W error::DeprecationWarning:python_jwt -W "ignore:The python_jwt module is deprecated:DeprecationWarning" --cov=python_jwt --cov-branch --cov-report=term-missing --cov-fail-under=95 tests/
+          pytest -v -W error::DeprecationWarning:python_jwt --cov=python_jwt --cov-branch --cov-report=term-missing --cov-fail-under=95 tests/
 
   test-min-jwcrypto:
     runs-on: ubuntu-latest
