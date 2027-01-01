@@ -152,16 +152,31 @@ def _hmac_token(alg, secret):
     return f"{signing_input}.{base64url_encode(sig)}"
 
 
+def _oct_key_without_k():
+    # JWK(kty="oct") is refused by jwcrypto, but setting the type afterwards is not
+    key = JWK()
+    key["kty"] = "oct"
+    return key
+
+
+EMPTY_SECRET_KEYS = [
+    lambda: JWK(kty="oct", k=""),
+    lambda: JWK.from_password(""),
+    _oct_key_without_k,
+]
+
+
 @pytest.mark.parametrize("alg", sorted(HMAC_HASHES))
-@pytest.mark.parametrize("make_key", [lambda: JWK(kty="oct", k=""), lambda: JWK.from_password("")])
+@pytest.mark.parametrize("make_key", EMPTY_SECRET_KEYS)
 def test_empty_secret_verify(no_key_length_check, alg, make_key):
     with pytest.raises(jwt._JWTError, match="empty key cannot verify signature"):
         jwt.verify_jwt(_hmac_token(alg, b""), make_key(), [alg])
 
 
-def test_empty_secret_sign(no_key_length_check):
+@pytest.mark.parametrize("make_key", EMPTY_SECRET_KEYS)
+def test_empty_secret_sign(no_key_length_check, make_key):
     with pytest.raises(ValueError, match="empty key cannot sign token"):
-        jwt.generate_jwt({"sub": "alice"}, JWK(kty="oct", k=""), "HS256", timedelta(minutes=5))
+        jwt.generate_jwt({"sub": "alice"}, make_key(), "HS256", timedelta(minutes=5))
 
 
 def test_empty_secret_in_jwkset(no_key_length_check, hs_key, rsa_key):
@@ -179,6 +194,13 @@ def test_empty_secret_in_jwkset(no_key_length_check, hs_key, rsa_key):
         tok = jwt.generate_jwt({"sub": "alice"}, key, alg, timedelta(minutes=5))
         _, claims = jwt.verify_jwt(tok, keys, [alg])
         assert claims["sub"] == "alice"
+
+
+def test_jwkset_without_empty_secret_is_not_rebuilt(hs_key, rsa_key):
+    keys = JWKSet()
+    keys.add(hs_key)
+    keys.add(rsa_key)
+    assert jwt._drop_empty_secrets(keys) is keys
 
 
 def test_short_secret_still_accepted(no_key_length_check):

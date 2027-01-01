@@ -19,9 +19,14 @@ class _JWTError(Exception):
 
 def _has_empty_secret(key):
     # A symmetric JWK with a zero-length secret is truthy, but anyone can sign with it
-    return isinstance(key, JWK) and key.get('kty') == 'oct' and not base64url_decode(key.get('k'))
+    if not isinstance(key, JWK) or key.get('kty') != 'oct':
+        return False
+    k = key.get('k')
+    return not k or not base64url_decode(k)
 
 def _drop_empty_secrets(key_set):
+    if not any(_has_empty_secret(key) for key in key_set['keys']):
+        return key_set
     usable = JWKSet()
     for key in key_set['keys']:
         if not _has_empty_secret(key):
