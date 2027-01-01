@@ -1,5 +1,7 @@
 """Security and core regression tests for python_jwt (pytest)."""
 
+import hashlib
+import hmac
 import importlib
 import json
 import warnings
@@ -7,6 +9,7 @@ from calendar import timegm
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from jwcrypto import jwa
 from jwcrypto.common import JWKeyNotFound, base64url_decode, base64url_encode
 from jwcrypto.jws import InvalidJWSSignature
 from jwcrypto.jwk import JWK, JWKSet
@@ -130,6 +133,81 @@ def test_jwkset(rsa_key):
 def test_empty_jwk_sign():
     with pytest.raises(ValueError, match="empty key cannot sign token"):
         jwt.generate_jwt({"sub": "alice"}, priv_key=JWK(), algorithm="RS256")
+
+
+# Symmetric key with a zero-length secret: anyone can compute its HMAC
+
+HMAC_HASHES = {"HS256": hashlib.sha256, "HS384": hashlib.sha384, "HS512": hashlib.sha512}
+
+
+@pytest.fixture
+def no_key_length_check(monkeypatch):
+    # jwcrypto < 1.5.7 has no minimum HMAC key length, later versions can turn it off
+    monkeypatch.setattr(jwa, "default_enforce_hmac_key_length", False, raising=False)
+
+
+def _hmac_token(alg, secret):
+    signing_input = _forge_token(alg, {"sub": "admin"}, sig="")[:-1]
+    sig = hmac.new(secret, signing_input.encode("ascii"), HMAC_HASHES[alg]).digest()
+    return f"{signing_input}.{base64url_encode(sig)}"
+
+
+def _oct_key_without_k():
+    # JWK(kty="oct") is refused by jwcrypto, but setting the type afterwards is not
+    key = JWK()
+    key["kty"] = "oct"
+    return key
+
+
+EMPTY_SECRET_KEYS = [
+    lambda: JWK(kty="oct", k=""),
+    lambda: JWK.from_password(""),
+    _oct_key_without_k,
+]
+
+
+@pytest.mark.parametrize("alg", sorted(HMAC_HASHES))
+@pytest.mark.parametrize("make_key", EMPTY_SECRET_KEYS)
+def test_empty_secret_verify(no_key_length_check, alg, make_key):
+    with pytest.raises(jwt._JWTError, match="empty key cannot verify signature"):
+        jwt.verify_jwt(_hmac_token(alg, b""), make_key(), [alg])
+
+
+@pytest.mark.parametrize("make_key", EMPTY_SECRET_KEYS)
+def test_empty_secret_sign(no_key_length_check, make_key):
+    with pytest.raises(ValueError, match="empty key cannot sign token"):
+        jwt.generate_jwt({"sub": "alice"}, make_key(), "HS256", timedelta(minutes=5))
+
+
+def test_empty_secret_in_jwkset(no_key_length_check, hs_key, rsa_key):
+    keys = JWKSet()
+    keys.add(JWK(kty="oct", k=""))
+    with pytest.raises(JWKeyNotFound):
+        jwt.verify_jwt(_hmac_token("HS256", b""), keys, ["HS256"])
+
+    # The other keys in the set keep working
+    keys.add(hs_key)
+    keys.add(rsa_key)
+    with pytest.raises(JWKeyNotFound):
+        jwt.verify_jwt(_hmac_token("HS256", b""), keys, ["HS256"])
+    for key, alg in ((hs_key, "HS256"), (rsa_key, "RS256")):
+        tok = jwt.generate_jwt({"sub": "alice"}, key, alg, timedelta(minutes=5))
+        _, claims = jwt.verify_jwt(tok, keys, [alg])
+        assert claims["sub"] == "alice"
+
+
+def test_jwkset_without_empty_secret_is_not_rebuilt(hs_key, rsa_key):
+    keys = JWKSet()
+    keys.add(hs_key)
+    keys.add(rsa_key)
+    assert jwt._drop_empty_secrets(keys) is keys
+
+
+def test_short_secret_still_accepted(no_key_length_check):
+    key = JWK.from_password("0")
+    tok = jwt.generate_jwt({"sub": "alice"}, key, "HS256", timedelta(minutes=5))
+    _, claims = jwt.verify_jwt(tok, key, ["HS256"])
+    assert claims["sub"] == "alice"
 
 
 def test_alg_none_with_signature():

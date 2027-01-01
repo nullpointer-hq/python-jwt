@@ -7,6 +7,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from calendar import timegm
 from os import urandom
+from jwcrypto.jwk import JWK, JWKSet
 from jwcrypto.jws import JWS, JWSHeaderRegistry
 from jwcrypto.common import base64url_encode, base64url_decode, \
                             json_encode, json_decode
@@ -15,6 +16,22 @@ class _JWTError(Exception):
     """ Exception raised if claim doesn't pass. Private to this module because
         jwcrypto throws many exceptions too. """
     pass
+
+def _has_empty_secret(key):
+    # A symmetric JWK with a zero-length secret is truthy, but anyone can sign with it
+    if not isinstance(key, JWK) or key.get('kty') != 'oct':
+        return False
+    k = key.get('k')
+    return not k or not base64url_decode(k)
+
+def _drop_empty_secrets(key_set):
+    if not any(_has_empty_secret(key) for key in key_set['keys']):
+        return key_set
+    usable = JWKSet()
+    for key in key_set['keys']:
+        if not _has_empty_secret(key):
+            usable.add(key)
+    return usable
 
 def generate_jwt(claims, priv_key=None,
                  algorithm='PS512', lifetime=None, expires=None,
@@ -56,11 +73,11 @@ def generate_jwt(claims, priv_key=None,
     - **jti** (*str*) -- A unique identifier for the token.
 
     :raises:
-        ValueError: If other_headers contains either the "typ" or "alg" header, or if :obj:`priv_key` is empty (for example an empty ``JWK()``)
+        ValueError: If other_headers contains either the "typ" or "alg" header, or if :obj:`priv_key` is empty (for example an empty ``JWK()``, or a symmetric key with a zero-length secret)
     """
     if priv_key is None:
         alg = 'none'
-    elif not priv_key:
+    elif not priv_key or _has_empty_secret(priv_key):
         raise ValueError('empty key cannot sign token')
     else:
         alg = algorithm
@@ -192,8 +209,10 @@ def verify_jwt(jwt,
                 raise _JWTError('header not implemented: ' + k)
 
     if pub_key is not None:
-        if not pub_key:
+        if not pub_key or _has_empty_secret(pub_key):
             raise _JWTError('empty key cannot verify signature')
+        if isinstance(pub_key, JWKSet):
+            pub_key = _drop_empty_secrets(pub_key)
         token = JWS()
         token.allowed_algs = allowed_algs
         token.deserialize(jwt, pub_key)
